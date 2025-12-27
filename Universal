@@ -1,0 +1,324 @@
+--[[
+    Анти-лаг скрипт для улучшения FPS
+    Для Executor Roblox
+]]
+
+local Settings = {
+    TargetFPS = 60,
+    ReduceGraphics = true,
+    RemoveParticles = true,
+    RemoveDebris = true,
+    OptimizeLighting = true,
+    DisableShadows = true,
+    ReduceTextureQuality = true,
+    RemoveUnnecessaryParts = true,
+    OptimizeRendering = true,
+    AutoAdjust = true
+}
+
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
+local Player = Players.LocalPlayer
+
+-- Измерение FPS
+local LastTime = tick()
+local FrameCount = 0
+local CurrentFPS = 60
+
+local function UpdateFPS()
+    FrameCount = FrameCount + 1
+    local CurrentTime = tick()
+    
+    if CurrentTime - LastTime >= 1 then
+        CurrentFPS = FrameCount
+        FrameCount = 0
+        LastTime = CurrentTime
+    end
+end
+
+-- Функции оптимизации
+local function OptimizeLighting()
+    if Settings.OptimizeLighting then
+        Lighting.GlobalShadows = false
+        Lighting.FogEnd = 100000
+        Lighting.Brightness = 2
+        Lighting.ClockTime = 14
+        Lighting.GeographicLatitude = 41.733
+        Lighting.OutdoorAmbient = Color3.fromRGB(128, 128, 128)
+        
+        if Settings.DisableShadows then
+            Lighting.ShadowSoftness = 0
+            sethiddenproperty(Lighting, "Technology", "Legacy")
+        end
+    end
+end
+
+local function ReduceGraphics()
+    if Settings.ReduceGraphics then
+        settings().Rendering.QualityLevel = 1
+        
+        for _, obj in pairs(workspace:GetDescendants()) do
+            if obj:IsA("Part") then
+                obj.Material = Enum.Material.Plastic
+                if Settings.ReduceTextureQuality then
+                    pcall(function()
+                        obj.TextureID = ""
+                    end)
+                end
+            elseif obj:IsA("Decal") and Settings.ReduceTextureQuality then
+                pcall(function()
+                    obj.Texture = ""
+                end)
+            elseif obj:IsA("ParticleEmitter") and Settings.RemoveParticles then
+                obj.Enabled = false
+            end
+        end
+    end
+end
+
+local function RemoveDebris()
+    if Settings.RemoveDebris then
+        workspace.DescendantAdded:Connect(function(descendant)
+            if descendant:IsA("ParticleEmitter") and Settings.RemoveParticles then
+                task.wait(0.1)
+                pcall(function()
+                    descendant.Enabled = false
+                end)
+            end
+        end)
+    end
+end
+
+local function OptimizeCharacter()
+    if Player.Character then
+        for _, obj in pairs(Player.Character:GetDescendants()) do
+            if obj:IsA("Clothing") or obj:IsA("ShirtGraphic") then
+                obj:Destroy()
+            elseif obj:IsA("ParticleEmitter") and Settings.RemoveParticles then
+                obj.Enabled = false
+            end
+        end
+    end
+end
+
+local function OptimizeWorkspace()
+    if Settings.RemoveUnnecessaryParts then
+        for _, obj in pairs(workspace:GetDescendants()) do
+            if obj:IsA("Tool") or obj:IsA("HopperBin") then
+                continue
+            end
+            
+            if obj:IsA("BasePart") and obj.Transparency > 0.9 then
+                obj:Destroy()
+            elseif obj:IsA("MeshPart") and not obj.Visible then
+                obj:Destroy()
+            end
+        end
+    end
+end
+
+local function SetGraphicsQuality(level)
+    -- Уровень 1-10, где 1 - минимальная графика, 10 - максимальная
+    level = math.clamp(level, 1, 10)
+    
+    if level <= 3 then
+        settings().Rendering.QualityLevel = 1
+        Lighting.GlobalShadows = false
+        Lighting.ShadowSoftness = 0
+    elseif level <= 6 then
+        settings().Rendering.QualityLevel = 5
+        Lighting.GlobalShadows = true
+        Lighting.ShadowSoftness = 0.5
+    else
+        settings().Rendering.QualityLevel = 10
+        Lighting.GlobalShadows = true
+        Lighting.ShadowSoftness = 1
+    end
+end
+
+-- Автоматическая настройка FPS
+local function AutoAdjustFPS()
+    if Settings.AutoAdjust then
+        RunService.Heartbeat:Connect(function()
+            UpdateFPS()
+            
+            if CurrentFPS < Settings.TargetFPS - 10 then
+                -- Уменьшаем качество графики
+                Settings.ReduceGraphics = true
+                Settings.RemoveParticles = true
+                SetGraphicsQuality(3)
+            elseif CurrentFPS > Settings.TargetFPS + 20 then
+                -- Можно немного увеличить качество
+                Settings.ReduceGraphics = false
+                Settings.RemoveParticles = false
+                SetGraphicsQuality(7)
+            end
+        end)
+    end
+end
+
+-- Управление рендерингом для FPS
+local function OptimizeRendering()
+    if Settings.OptimizeRendering then
+        RunService:Set3dRenderingEnabled(true)
+        
+        local camera = workspace.CurrentCamera
+        if camera then
+            camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+                -- Автонастройка под разрешение
+                local viewport = camera.ViewportSize
+                if viewport.X * viewport.Y > 2000000 then
+                    SetGraphicsQuality(4)
+                end
+            end)
+        end
+    end
+end
+
+-- Очистка мусора
+local function CleanMemory()
+    while Settings.RemoveDebris do
+        wait(30)
+        collectgarbage()
+    end
+end
+
+-- Отображение информации о FPS
+local function CreateFPSDisplay()
+    local ScreenGui = Instance.new("ScreenGui")
+    local TextLabel = Instance.new("TextLabel")
+    
+    ScreenGui.Parent = Player.PlayerGui
+    ScreenGui.Name = "FPSDisplay"
+    ScreenGui.ResetOnSpawn = false
+    
+    TextLabel.Parent = ScreenGui
+    TextLabel.BackgroundTransparency = 1
+    TextLabel.Position = UDim2.new(0, 10, 0, 10)
+    TextLabel.Size = UDim2.new(0, 100, 0, 30)
+    TextLabel.TextColor3 = Color3.new(1, 1, 1)
+    TextLabel.TextStrokeTransparency = 0.5
+    TextLabel.TextSize = 14
+    TextLabel.Font = Enum.Font.Code
+    TextLabel.Text = "FPS: 60"
+    
+    RunService.Heartbeat:Connect(function()
+        UpdateFPS()
+        TextLabel.Text = string.format("FPS: %d", CurrentFPS)
+        
+        -- Цвет в зависимости от FPS
+        if CurrentFPS < 30 then
+            TextLabel.TextColor3 = Color3.new(1, 0, 0)
+        elseif CurrentFPS < 50 then
+            TextLabel.TextColor3 = Color3.new(1, 1, 0)
+        else
+            TextLabel.TextColor3 = Color3.new(0, 1, 0)
+        end
+    end)
+end
+
+-- Основная функция
+local function StartAntiLag()
+    print("[Anti-Lag] Запуск оптимизации...")
+    
+    -- Применяем настройки
+    OptimizeLighting()
+    ReduceGraphics()
+    OptimizeWorkspace()
+    OptimizeRendering()
+    
+    -- Обработчики событий
+    Player.CharacterAdded:Connect(OptimizeCharacter)
+    workspace.DescendantAdded:Connect(function(descendant)
+        if descendant:IsA("ParticleEmitter") and Settings.RemoveParticles then
+            task.wait(0.1)
+            pcall(function()
+                descendant.Enabled = false
+            end)
+        end
+    end)
+    
+    -- Запускаем системы
+    if Settings.RemoveDebris then
+        spawn(CleanMemory)
+    end
+    
+    if Settings.AutoAdjust then
+        AutoAdjustFPS()
+    end
+    
+    -- Создаем дисплей FPS
+    if not Player.PlayerGui:FindFirstChild("FPSDisplay") then
+        CreateFPSDisplay()
+    end
+    
+    print("[Anti-Lag] Оптимизация завершена!")
+    print(string.format("[Anti-Lag] Целевой FPS: %d", Settings.TargetFPS))
+end
+
+-- UI для управления настройками
+local function CreateUI()
+    local ScreenGui = Instance.new("ScreenGui")
+    local Frame = Instance.new("Frame")
+    local Title = Instance.new("TextLabel")
+    
+    ScreenGui.Parent = Player.PlayerGui
+    ScreenGui.Name = "AntiLagUI"
+    ScreenGui.ResetOnSpawn = false
+    
+    Frame.Parent = ScreenGui
+    Frame.Size = UDim2.new(0, 200, 0, 250)
+    Frame.Position = UDim2.new(1, -210, 0, 10)
+    Frame.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+    Frame.BorderSizePixel = 0
+    
+    Title.Parent = Frame
+    Title.Size = UDim2.new(1, 0, 0, 30)
+    Title.Text = "Anti-Lag Settings"
+    Title.TextColor3 = Color3.new(1, 1, 1)
+    Title.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+    
+    local yOffset = 35
+    
+    for settingName, value in pairs(Settings) do
+        local Toggle = Instance.new("TextButton")
+        Toggle.Parent = Frame
+        Toggle.Size = UDim2.new(0.9, 0, 0, 25)
+        Toggle.Position = UDim2.new(0.05, 0, 0, yOffset)
+        Toggle.Text = settingName .. ": " .. tostring(value)
+        Toggle.TextColor3 = Color3.new(1, 1, 1)
+        Toggle.BackgroundColor3 = value and Color3.fromRGB(0, 100, 0) or Color3.fromRGB(100, 0, 0)
+        
+        Toggle.MouseButton1Click:Connect(function()
+            Settings[settingName] = not Settings[settingName]
+            Toggle.Text = settingName .. ": " .. tostring(Settings[settingName])
+            Toggle.BackgroundColor3 = Settings[settingName] and Color3.fromRGB(0, 100, 0) or Color3.fromRGB(100, 0, 0)
+            
+            -- Применяем изменения
+            if settingName == "OptimizeLighting" then
+                OptimizeLighting()
+            elseif settingName == "ReduceGraphics" then
+                ReduceGraphics()
+            end
+        end)
+        
+        yOffset = yOffset + 30
+    end
+end
+
+-- Запуск
+StartAntiLag()
+CreateUI()
+
+-- Сообщение в консоль
+print("=====================================")
+print("Анти-лаг скрипт активирован!")
+print("Настройки:")
+for k, v in pairs(Settings) do
+    print(string.format("  %s: %s", k, tostring(v)))
+end
+print("=====================================")
+
+-- Возвращаем управление
+return Settings
